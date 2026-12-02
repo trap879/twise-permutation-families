@@ -238,7 +238,7 @@ function supported on $B_s$ satisfying~\eqref{eq:signed-exact}; its denominator 
 least possible for any exact signed $s$-wise law, since every tuple probability is $1/\fall ns$;
 and for $s\le n-2$ its normalized total variation is exactly $\binom{n-2}s$. It is the truncation
 $\sum_{k\le s}[z^k]\bigl(\prod_{i=1}^n(1+zJ_i)/F_{n-s}(z)\bigr)$, where $J_i$ are the Jucys--Murphy
-elements, by the classical identity $\prod_i(1+zJ_i)=\sum_\pi z^{\ell(\pi)}\pi$~\cite{Feray}.
+elements, by the classical identity $\prod_i(1+zJ_i)=\sum_\pi z^{\ell(\pi)}\pi$~\cite{Jucys,Feray}.
 Theorem~\ref{thm:signed} and these properties are formalized in Lean~4 with Mathlib; the main
 declarations are \lean{CanonicalSigned\.thm\_jm\_signed\_exact},
 \lean{CanonicalSigned\.thm\_jm\_signed\_total\_mass}, \lean{CanonicalSigned\.thm\_jm\_signed\_ball\_card\_le} and
@@ -641,6 +641,10 @@ N.~Harvey and A.~Sahami, \emph{Explicit and near-optimal construction of $t$-ran
 permutations}, in: Approximation, Randomization, and Combinatorial Optimization (APPROX/RANDOM 2024),
 LIPIcs \textbf{317}, Schloss Dagstuhl, 2024, 67:1--67:12.
 \url{https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2024.67}
+
+\bibitem{Jucys}
+A.~A.~Jucys, \emph{Symmetric polynomials and the center of the symmetric group ring}, Rep. Math.
+Phys. \textbf{5} (1974), 107--112.
 
 \bibitem{KNR}
 E.~Kaplan, M.~Naor and O.~Reingold, \emph{Derandomized constructions of $k$-wise (almost)
