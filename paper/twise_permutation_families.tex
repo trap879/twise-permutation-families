@@ -1,0 +1,669 @@
+\documentclass[11pt]{amsart}
+\usepackage[margin=1.1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[expansion=false]{microtype}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\numberwithin{equation}{section}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\fall}[2]{(#1)_{#2}}
+\newcommand{\leantt}[1]{\begingroup\ttfamily\def\_{\textunderscore\penalty50\relax}%
+  \def\.{.\penalty50\relax}#1\endgroup}
+\newcommand{\lean}[1]{\ifmmode\text{\leantt{#1}}\else\leantt{#1}\fi}
+\emergencystretch=3em
+
+\title[Exact $t$-wise independent permutation families]{Exact $t$-wise independent permutation
+families of size $n^{O(t)}$\\ in deterministic time $n^{O(t)}$}
+\author{Dilan Pocesta}
+\thanks{See the statement on authorship and use of AI after the abstract.}
+\date{DRAFT, 1 December 2026}
+
+\begin{document}
+
+\begin{abstract}
+A family (multiset) $\Pi$ of permutations of $[n]$ is $t$-wise independent if, for $\pi$ drawn
+uniformly from $\Pi$, the image of every $t$-tuple of distinct points is uniformly distributed over
+the $t$-tuples of distinct points. Families of size $n^{O(t)}$ exist by a theorem of Kuperberg,
+Lovett and Peled, but their proof is not constructive, and Harvey and Sahami (2024) note that an
+explicit construction of size $n^{O(t)}$ remains open. We give a deterministic algorithm that, for
+all $1\le t\le n$, outputs a $t$-wise independent family of at most $2n^{9t}$ permutations in
+$n^{O(t)}$ bit operations. More precisely, it constructs one set of at most $n^{4t}+n^{2t}$
+permutations that supports such a family of every cardinality $M\ge 2n^{9t}$ divisible by
+$n(n-1)\cdots(n-t+1)$; the multiplicities for a given $M$ take $n^{O(t)}\operatorname{poly}(\log M)$
+bit operations. The proof combines an explicit integral signed $2t$-wise design, supported on
+permutations that are products of at most $2t$ transpositions and with the least possible
+denominator, with a positive solution found by conditional expectations and a rounding
+step whose error depends only on the dimension of the space of $t$-local functions. The families
+may contain repeated permutations, and a member is not sampled from a short seed; both stronger
+versions of the problem remain open.
+\end{abstract}
+
+\maketitle
+
+\subsection*{Authorship and use of AI}
+% TODO (author): confirm that this statement matches how the work was produced, and list
+% every AI system that contributed to the construction and proofs.
+This paper was produced by AI systems. The construction and the proofs were found and written by AI
+systems in an earlier, longer manuscript~\cite{P}; this version was condensed from it and checked by
+Claude (Anthropic). Dilan Pocesta chose the problem, directed the systems and assembled this
+release, but is not a specialist in the area and has not checked the mathematics independently.
+Because AI systems cannot take responsibility for a publication, Dilan Pocesta is listed as the
+author and is the contact for this work. Theorem~\ref{thm:signed} and the mathematical content of
+Theorem~\ref{thm:main} (the existence of $\mathcal S_{n,t}$ and of the multiplicities, with the
+stated size bound and thresholds) are formalized in Lean~4 with Mathlib
+(Remark~\ref{rem:formal}). The algorithm and its running-time analysis are not formalized; they
+have been checked by AI systems only, with no review by a human expert.
+
+\section{Introduction}
+
+\subsection{The problem}
+For integers $0\le j\le n$ write $\fall nj=n(n-1)\cdots(n-j+1)$, and let $\Omega_j$ be the set of
+ordered $j$-tuples of distinct elements of $[n]=\{1,\dots,n\}$, so $|\Omega_j|=\fall nj$. A
+\emph{family} of permutations is a finite multiset $\Pi$ of elements of $S_n$, and $|\Pi|$ counts
+repetitions.
+
+\begin{definition}\label{def:twise}
+A family $\Pi$ is \emph{$t$-wise independent} if for all $a,b\in\Omega_t$,
+\[
+ \Pr_{\pi\in\Pi}\bigl[\pi(a_i)=b_i\text{ for }i=1,\dots,t\bigr]=\frac1{\fall nt},
+\]
+where $\pi$ is uniform over the members of $\Pi$, counted with multiplicity.
+\end{definition}
+
+Every $t$-wise independent family has $\fall nt\mid|\Pi|$, so $|\Pi|\ge\fall nt$. Such families are
+the permutation analogue of $t$-wise independent hash functions, and the question of constructing
+small ones goes back at least to Kaplan, Naor and Reingold~\cite{KNR}, who, like
+Kassabov~\cite{Kas}, constructed \emph{almost} $t$-wise independent families of size $n^{O(t)}$. For
+exact independence, sharply $t$-transitive groups give optimal families for $t\le3$ and suitable
+$n$, but for $t\ge4$ the only sharply $t$-transitive groups other than symmetric and alternating
+groups are the Mathieu groups $M_{11}$ and $M_{12}$ (Jordan; see~\cite{DM}). Kuperberg, Lovett and
+Peled~\cite{KLP} proved that exact $t$-wise independent families, even sets, of size $n^{O(t)}$
+exist for all $t\le n$; their argument is probabilistic and, as noted in~\cite{HS}, does not yield an
+efficient construction. Finucane, Peled and Yaari~\cite{FPY} gave an explicit recursive construction
+for all $t$, whose size is exponential in $n$. Alon and Lovett~\cite{AL} showed that an almost
+$t$-wise independent family, with sufficiently small error, can be reweighted to an exactly $t$-wise
+independent probability distribution supported within the same set; this gives \emph{weighted} exact laws on $n^{O(t)}$ permutations
+in time $n^{O(t)}$, but the weights are rationals with uncontrolled denominators, so the
+corresponding uniform multiset can be very large.
+
+Harvey and Sahami~\cite{HS}, who use ``family'' for multisets as we do~\cite[p.~67:1, footnote~1]{HS},
+write that explicit construction of $t$-wise independent families ``with a small size, namely such
+that $|\Pi|\le n^{O(t)}$, remains an open problem''~\cite[p.~67:2]{HS}, and repeat this in their
+concluding section~\cite[Section~3]{HS}. Their own main theorem, for the weaker notion of
+rankwise independence, is explicit in the sense that the whole family is produced by a deterministic
+algorithm in time $n^{O(t)}$. We give a construction that is explicit in the same sense.
+
+\subsection{Result}
+
+\begin{theorem}\label{thm:main}
+For all integers $1\le t\le n$ there is a deterministic algorithm that constructs a set
+$\mathcal S_{n,t}\subseteq S_n$ with
+\[
+ |\mathcal S_{n,t}|\le n^{4t}+n^{2t}
+\]
+such that for every integer $M\ge2n^{9t}$ with $\fall nt\mid M$ there are nonnegative integers
+$(c_\pi)_{\pi\in\mathcal S_{n,t}}$ with
+\begin{equation}\label{eq:main}
+ \sum_{\pi}c_\pi=M,\qquad
+ \sum_{\pi:\ \pi(a)=b}c_\pi=\frac{M}{\fall nt}\qquad(a,b\in\Omega_t).
+\end{equation}
+The same set supports such multiplicities for some $M_0$ with $0<M_0<2n^{9t}$. Constructing
+$\mathcal S_{n,t}$ takes $n^{O(t)}$ bit operations; computing $(c_\pi)$ for a given admissible $M$
+takes $n^{O(t)}\operatorname{poly}(\log M)$ bit operations. In particular a $t$-wise independent
+family of at most $2n^{9t}$ permutations can be written out in $n^{O(t)}$ bit operations.
+\end{theorem}
+
+The family of the last sentence is the multiset in which $\pi$ occurs $c_\pi$ times, with $M=M_0$.
+The constants are not optimized; Proposition~\ref{prop:threshold} gives the smaller threshold that
+the proof actually yields.
+
+The theorem does not address two stronger forms of the problem. First, members may repeat; a
+construction of \emph{sets} of size $n^{O(t)}$ for $t\ge4$ remains open. Second, the construction
+needs $n^{O(t)}$ preprocessing; we do not sample a member from $O(t\log n)$ random bits and evaluate
+it in time $\operatorname{poly}(t,\log n)$, as in the almost-independent constructions
+of~\cite{KNR,Kas}.
+
+\subsection{Method}
+The construction perturbs a positive rational solution by an integral signed solution, an idea that
+goes back to the integral theory of block designs~\cite{GJ,W}. Three quantitative ingredients make
+it polynomial.
+
+\begin{enumerate}[label=(\arabic*)]
+\item \emph{An explicit integral signed design} (Section~\ref{sec:signed}). For $s\le n$ there is an
+  integer-valued function $\theta$ on $S_n$, supported on the at most $n^{2s}$ permutations that are
+  products of at most $s$ transpositions, with $\sum_{\pi(a)=b}\theta_\pi=1$ for all
+  $a,b\in\Omega_s$ and $\sum_\pi|\theta_\pi|\le n^{2s}$. Its coefficient at $\pi$ is an alternating
+  sum of complete homogeneous symmetric polynomials depending only on the number of cycles of~$\pi$.
+  We use it with $s=2t$ and with $s=t$.
+\item \emph{A positive exact law with a prescribed reserve} (Section~\ref{sec:frame}). Let $W_t$ be
+  the span of the functions $\pi\mapsto\one[\pi(a)=b]$, $a,b\in\Omega_t$, and $r=\dim W_t\le n^{2t}$.
+  Conditional expectations on a frame potential written in terms of the reproducing kernel of $W_t$
+  give $O(r^2)$ permutations whose empirical second-moment matrix is close to the true one. From
+  them we obtain a positive rational law that integrates $W_t$ exactly and puts a prescribed small
+  weight on each point in the support of the signed design.
+\item \emph{Rounding with error controlled by dimension} (Section~\ref{sec:repair}). After a
+  Carath\'eodory-type reduction, at most $r$ coordinates are fractional, and rounding them by
+  conditional expectations changes every kernel evaluation by at most $r^{3/2}/2$, independently of
+  the length of the list. The reproducing kernel of $W_t$ is integer-valued, and since products of
+  two $t$-local functions are $2t$-local, the signed $2t$-wise design repairs the rounding error
+  exactly while the reserve keeps all multiplicities nonnegative.
+\end{enumerate}
+
+\section{An explicit integral signed design}\label{sec:signed}
+
+For $\pi\in S_n$ let $\kappa(\pi)$ be the number of cycles of $\pi$, fixed points included, and
+$\ell(\pi)=n-\kappa(\pi)$, the least number of transpositions whose product is $\pi$. Let
+$B_s=\{\pi\in S_n:\ell(\pi)\le s\}$. Write $h_j(x_1,\dots,x_k)$ for the complete homogeneous
+symmetric polynomial of degree $j$, with $h_0=1$ and $h_j()=0$ for $j>0$.
+
+For $1\le s\le n$ put $k=\max(n-s-1,0)$ and
+\begin{equation}\label{eq:alpha}
+ \alpha_{n,s,\ell}=\sum_{j=0}^{s-\ell}(-1)^jh_j(1,2,\dots,k)\qquad(0\le\ell\le s),
+ \qquad
+ \theta^{(s)}_\pi=\begin{cases}\alpha_{n,s,\ell(\pi)},&\pi\in B_s,\\0,&\pi\notin B_s.\end{cases}
+\end{equation}
+For example, for $s=1$ the identity has coefficient $1-\binom{n-1}2$ and every transposition has
+coefficient $1$; for $(n,s)=(5,2)$ the coefficients at lengths $0,1,2$ are $5,-2,1$.
+
+\begin{theorem}\label{thm:signed}
+Let $1\le s\le n$. Then
+\begin{equation}\label{eq:signed-exact}
+ \sum_{\pi:\ \pi(a)=b}\theta^{(s)}_\pi=1\quad(a,b\in\Omega_s),\qquad
+ \sum_{\pi\in S_n}\theta^{(s)}_\pi=\fall ns,
+\end{equation}
+and
+\begin{equation}\label{eq:signed-bounds}
+ |B_s|\le n^{2s},\qquad \sum_\pi|\theta^{(s)}_\pi|\le n^{2s}.
+\end{equation}
+The pairs $(\pi,\theta^{(s)}_\pi)$ with $\pi\in B_s$ can be listed in $n^{O(s)}$ bit operations.
+\end{theorem}
+
+\begin{proof}
+For $q\ge0$ let $F_q(z)=\sum_{\tau\in S_q}z^{\ell(\tau)}$. Inserting the label $q$ into a permutation
+of $[q-1]$ either creates a fixed point or places $q$ after one of the $q-1$ other labels in its
+cycle, which raises $\ell$ by one; hence $F_q(z)=\prod_{j=0}^{q-1}(1+jz)$. In particular
+$F_{n-s}(z)=\prod_{i=1}^{k}(1+iz)$, and since its constant term is $1$,
+\[
+ \frac1{F_{n-s}(z)}=\sum_{j\ge0}b_jz^j,\qquad b_j=(-1)^jh_j(1,\dots,k),
+\]
+so that $\alpha_{n,s,\ell}=\sum_{j=0}^{s-\ell}b_j$.
+
+Fix $a,b\in\Omega_s$ and consider the partial injection $a_i\mapsto b_i$, a directed graph on $[n]$
+with $s$ edges. Its components are $c$ directed cycles, some directed paths and isolated vertices.
+Delete the cycles and contract each path to a single block. The number of blocks is $n-s$, since
+each edge in a cycle removes one vertex and each edge in a path merges two blocks. The permutations
+$\pi$ with $\pi(a)=b$ correspond bijectively to the permutations $\tau$ of the $n-s$ blocks, and
+$\kappa(\pi)=c+\kappa(\tau)$, so
+\[
+ \ell(\pi)=s-c+\ell(\tau).
+\]
+Thus $\pi\in B_s$ if and only if $\ell(\tau)\le c$. Writing $p_\ell=[z^\ell]F_{n-s}(z)$,
+\[
+ \sum_{\pi(a)=b}\theta^{(s)}_\pi=\sum_{\ell=0}^{c}p_\ell\,\alpha_{n,s,s-c+\ell}
+ =\sum_{\ell=0}^{c}p_\ell\sum_{j=0}^{c-\ell}b_j
+ =\sum_{q=0}^{c}[z^q]\Bigl(F_{n-s}(z)\cdot\frac1{F_{n-s}(z)}\Bigr)=1.
+\]
+Summing over the $\fall ns$ tuples $b$ for a fixed $a$ gives the total mass.
+
+For~\eqref{eq:signed-bounds}, the number of $\pi$ with $\ell(\pi)=d$ is
+$[z^d]F_n(z)=e_d(1,\dots,n-1)\le S_1^d$, where $S_1=\sum_{i<n}i$, and $h_j(1,\dots,k)\le S_0^j$ with
+$S_0=\sum_{i\le k}i$. Hence
+\[
+ |B_s|\le\sum_{d\le s}S_1^d\le(1+S_1)^s\le n^{2s},\qquad
+ \sum_\pi|\theta^{(s)}_\pi|\le\sum_{d+j\le s}S_1^dS_0^j\le(1+S_1+S_0)^s\le n^{2s},
+\]
+because $1+S_1+S_0\le1+\binom n2+\binom{n-1}2\le n^2$ for $n\ge1$. To list the coefficients,
+enumerate the products of at most $s$ transpositions, remove repetitions, compute cycle counts, and
+compute $h_j(1,\dots,k)$ for $j\le s$ from the recurrence for $\prod_{i\le k}(1-iz)^{-1}$; all
+integers involved have $O(s\log n)$ bits.
+\end{proof}
+
+\begin{remark}[Further properties and formalization]\label{rem:lean}
+The law $\theta^{(s)}/\fall ns$ has more structure than we need~\cite{P}. It is the unique real
+function supported on $B_s$ satisfying~\eqref{eq:signed-exact}; its denominator $\fall ns$ is the
+least possible for any exact signed $s$-wise law, since every tuple probability is $1/\fall ns$;
+and for $s\le n-2$ its normalized total variation is exactly $\binom{n-2}s$. It is the truncation
+$\sum_{k\le s}[z^k]\bigl(\prod_{i=1}^n(1+zJ_i)/F_{n-s}(z)\bigr)$, where $J_i$ are the Jucys--Murphy
+elements, by the classical identity $\prod_i(1+zJ_i)=\sum_\pi z^{\ell(\pi)}\pi$~\cite{Feray}.
+Theorem~\ref{thm:signed} and these properties are formalized in Lean~4 with Mathlib; the main
+declarations are \lean{CanonicalSigned\.thm\_jm\_signed\_exact},
+\lean{CanonicalSigned\.thm\_jm\_signed\_total\_mass}, \lean{CanonicalSigned\.thm\_jm\_signed\_ball\_card\_le} and
+\lean{CanonicalSigned\.thm\_jm\_signed\_norm\_le}, and they use only the standard axioms.
+\end{remark}
+
+\section{Kernels, frames and a positive reserve}\label{sec:frame}
+
+In this section and the next, $X$ is a finite set with uniform law $U$, and $W$ is a space of
+real functions on $X$ that contains the constants. Fix a feature map $\phi\colon X\to\Q^p$ whose
+coordinate functions span $W$, and put
+\[
+ u=\E_U\phi,\qquad C=\E_U\phi\phi^{\mathsf T},\qquad V=\operatorname{range}C,\qquad r=\dim W=\dim V.
+\]
+The reproducing kernel of $W$ in $L^2(U)$ is $K(x,y)=\phi(x)^{\mathsf T}C^+\phi(y)$, where $C^+$ is
+the Moore--Penrose inverse; it is rational. We assume that $K(x,x)=r$ for all $x$, which holds when
+a group acts transitively on $X$ preserving $W$.
+
+For the proofs, put $x(g)=C^{+1/2}\phi(g)\in V$ and $\bar x=\E_Ux$. Since every $\phi(g)$ lies in $V$,
+\begin{equation}\label{eq:whitened}
+ \E_U\,xx^{\mathsf T}=I_V,\qquad \langle x(g),x(h)\rangle=K(g,h),\qquad \|x(g)\|^2=r,\qquad
+ \langle x(g),\bar x\rangle=1,\qquad\|\bar x\|=1,
+\end{equation}
+where the fourth identity is $\E_hK(g,h)=1$, the reproducing property applied to the constant
+function. Consequently
+\begin{equation}\label{eq:kernel}
+ \E_{x\sim U}K(y,x)f(x)=f(y)\quad(f\in W,\ y\in X),\qquad |K(g,h)|\le r.
+\end{equation}
+A finitely supported real function $q$ on $X$ (or on an indexed list of points of $X$)
+\emph{integrates $W$ exactly} if $\sum q(x)f(x)=\E_Uf$ for $f\in W$, equivalently
+$\sum q(x)\phi(x)=u$.
+
+\begin{lemma}[Frame by conditional expectations]\label{lem:frame}
+Let $m=512r^2$. Suppose a uniform point of $X$ is generated by a finite sequence of decisions, each
+uniform among its branches given the earlier ones, and that the conditional first and second
+moments of $\phi$ given any sequence of earlier decisions can be computed exactly. Then a
+deterministic procedure constructs $h_1,\dots,h_m\in X$ with
+\begin{equation}\label{eq:frame}
+ \Bigl\|\frac1m\sum_ix(h_i)x(h_i)^{\mathsf T}-I_V\Bigr\|_{\mathrm{op}}\le\frac1{16},\qquad
+ \Bigl\|\frac1m\sum_ix(h_i)-\bar x\Bigr\|\le\frac1{16\sqrt r}.
+\end{equation}
+Its arithmetic is rational, and the number of operations is polynomial in $p$, $m$, the number and
+branching of the decisions, and the cost of the conditional moments.
+\end{lemma}
+
+\begin{proof}
+For $h_1,\dots,h_m$ let
+\[
+ \Psi=\Bigl\|\sum_ix(h_i)x(h_i)^{\mathsf T}-mI_V\Bigr\|_F^2+r\Bigl\|\sum_ix(h_i)-m\bar x\Bigr\|^2
+ =\sum_{i,j}\bigl(K(h_i,h_j)^2+rK(h_i,h_j)\bigr)-2m^2r,
+\]
+where the identity follows by expanding and using~\eqref{eq:whitened}. If $h_1,\dots,h_m$ are
+independent and uniform, then for $i\ne j$ we have $\E K(h_i,h_j)=\|\bar x\|^2=1$ and
+$\E K(h_i,h_j)^2=\operatorname{tr}(I_V)=r$, while each diagonal term equals $2r^2$. Hence
+\[
+ \E\Psi=2mr^2+m(m-1)\cdot2r-2m^2r=2mr(r-1)<2mr^2=\frac{m^2}{256}.
+\]
+Generate the points one decision at a time and fix each decision to a branch whose conditional
+expectation of $\Psi$ is at most the average over the branches, which equals the current conditional
+expectation. The final $\Psi$ is then at most $m^2/256$. Each of its two nonnegative terms is
+therefore at most $m^2/256$, and $\|\cdot\|_{\mathrm{op}}\le\|\cdot\|_F$ gives~\eqref{eq:frame}.
+
+To evaluate conditional expectations, let $\mathcal H$ be the decisions made so far and
+$v_i=\E[\phi(h_i)\mid\mathcal H]$, $C_i=\E[\phi(h_i)\phi(h_i)^{\mathsf T}\mid\mathcal H]$. The points
+are conditionally independent, so for $i\ne j$
+\[
+ \E[K(h_i,h_j)\mid\mathcal H]=v_i^{\mathsf T}C^+v_j,\qquad
+ \E[K(h_i,h_j)^2\mid\mathcal H]=\operatorname{tr}(C^+C_iC^+C_j),
+\]
+and the diagonal terms are the constant $2r^2$. These are rational expressions in the given moments.
+\end{proof}
+
+\begin{lemma}[Positive law with a prescribed reserve]\label{lem:reserve}
+Let $(g_1,\dots,g_H)$ be a list of points of $X$ and $\rho$ a rational probability vector on its
+indices with $\rho_k>0$ for all $k$. From a list $(h_i)_{i\le m}$ satisfying~\eqref{eq:frame} one
+can compute a rational function $q$ on the concatenated index list
+$(h_1,\dots,h_m,g_1,\dots,g_H)$ that integrates $W$ exactly, is positive at every index, and has
+\[
+ q_{g_k}=\frac{\rho_k}{2r}\qquad(k\le H).
+\]
+Moreover, $q$ can be modified so that at most $r$ of the indices $h_i$ keep positive weight, the
+weights at the indices $g_k$ are unchanged, all weights stay nonnegative, and $q$ still integrates
+$W$ exactly.
+\end{lemma}
+
+\begin{proof}
+Put $\eta=1/(2r)$, $\hat u=\frac1m\sum_i\phi(h_i)$, $\hat C=\frac1m\sum_i\phi(h_i)\phi(h_i)^{\mathsf T}$
+and $u_\rho=\sum_k\rho_k\phi(g_k)$, and solve
+\begin{equation}\label{eq:reserve}
+ \hat C z=u-\eta u_\rho-\hat u
+\end{equation}
+over $\Q$. The matrix $B=C^{+1/2}\hat CC^{+1/2}$ restricted to $V$ equals
+$\frac1m\sum_ix(h_i)x(h_i)^{\mathsf T}$, so its eigenvalues lie in $[15/16,17/16]$ by~\eqref{eq:frame}.
+Since $\hat C$ vanishes on $V^\perp$ and maps $V$ onto $V$, and the right side lies in $V$, the system
+is consistent, and all its solutions differ by elements of $V^\perp$; hence $\phi(g)^{\mathsf T}z$
+does not depend on the solution. For the solution $z\in V$ we have
+$C^{1/2}z=B^{-1}\bigl(\bar x-\eta\sum_k\rho_kx(g_k)-\frac1m\sum_ix(h_i)\bigr)$, and therefore, for
+every $g\in X$,
+\[
+ |\phi(g)^{\mathsf T}z|=|\langle x(g),C^{1/2}z\rangle|
+ \le\sqrt r\cdot\frac{16}{15}\Bigl(\frac1{16\sqrt r}+\eta\sqrt r\Bigr)=\frac{16}{15}\cdot\frac9{16}=\frac35.
+\]
+Set $q_{h_i}=(1+\phi(h_i)^{\mathsf T}z)/m\ge2/(5m)$ and $q_{g_k}=\eta\rho_k$. Then
+$\sum_iq_{h_i}\phi(h_i)=\hat u+\hat Cz=u-\eta u_\rho$, so $\sum q\phi=u$.
+
+For the second claim, while more than $r$ indices $h_i$ have positive weight, choose a nonzero
+rational vector $\delta$ on $r+1$ of them with $\sum_i\delta_i\phi(h_i)=0$; it exists because the
+$\phi(h_i)$ lie in the $r$-dimensional space $V$. Applying $f=1\in W$ shows $\sum_i\delta_i=0$, so
+$\delta$ has a negative entry. Replace $q$ by $q+\lambda\delta$ with the largest $\lambda>0$ that keeps
+these weights nonnegative; one of them becomes zero, and the moments are unchanged.
+\end{proof}
+
+\section{Rounding and integer repair}\label{sec:repair}
+
+We keep the setting of Section~\ref{sec:frame}.
+
+\begin{lemma}[Rounding with error controlled by dimension]\label{lem:round}
+Given rational numbers $v_i$ on an indexed list $(h_i)$ of points of $X$, a deterministic rational
+procedure constructs integers $b_i\in\{\lfloor v_i\rfloor,\lceil v_i\rceil\}$ such that
+\begin{equation}\label{eq:round}
+ \Bigl|\sum_i(v_i-b_i)K(g,h_i)\Bigr|\le\frac{r^{3/2}}2\qquad(g\in X).
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Write $v_i=\lfloor v_i\rfloor+y_i$ with $0\le y_i<1$. While more than $r$ of the $y_i$ lie strictly
+between $0$ and $1$, choose a nonzero rational $\delta$ supported on $r+1$ of these indices with
+$\sum_i\delta_i\phi(h_i)=0$, and replace $y$ by $y+\lambda\delta$ with $\lambda$ chosen so that all
+coordinates stay in $[0,1]$ and one more reaches $0$ or $1$. Coordinates equal to $0$ or $1$ are not
+moved again, and $\sum_iy_i\phi(h_i)$ is preserved. At the end at most $r$ coordinates are
+fractional.
+
+Round these by the method of conditional expectations applied to independent Bernoulli variables
+$Z_i$ with means $y_i$: with $R=\sum_i(Z_i-y_i)x(h_i)$ over the fractional indices,
+\[
+ \E\|R\|^2=\sum_iy_i(1-y_i)\|x(h_i)\|^2\le r\cdot\frac r4,
+\]
+and given values $z_1,\dots,z_k$ of the first $k$ variables the conditional expectation is
+$\sum_{i,j\le k}(z_i-y_i)(z_j-y_j)K(h_i,h_j)+r\sum_{i>k}y_i(1-y_i)$, a rational number. Fixing the
+variables one by one so that this does not increase gives values with $\|R\|\le r/2$. Let $b_i$ be
+$\lfloor v_i\rfloor$ plus the final value of the $i$-th coordinate (the moved $0$/$1$ value, or the
+rounded $z_i$). If $v_i$ is an integer then $y_i=0$ was never moved, so $b_i=v_i$; in all cases
+$b_i\in\{\lfloor v_i\rfloor,\lceil v_i\rceil\}$. Since the moves preserved $\sum y_ix(h_i)$, we have
+$\sum_i(v_i-b_i)x(h_i)=-R$, and $|\langle x(g),R\rangle|\le\sqrt r\cdot r/2$ gives~\eqref{eq:round}.
+\end{proof}
+
+Let $W^2$ denote the span of the products $fg$ with $f,g\in W$. We now assume that $K$ is
+integer-valued. (A kernel with $\beta K$ integral is handled in the same way~\cite{P}.)
+
+\begin{theorem}[Integer repair]\label{thm:repair}
+Let $L,N$ be positive integers with $N\mid L$, and let $a,d$ be integer vectors on a list
+$G=(g_1,\dots,g_H)$ of points of $X$ with
+\begin{equation}\label{eq:signed-data}
+ \sum_ka_kf(g_k)=L\,\E_Uf\quad(f\in W^2),\qquad \sum_kd_kf(g_k)=N\,\E_Uf\quad(f\in W).
+\end{equation}
+Put $D=L/N$, $A=\sum_k|a_k|$, $A_d=\sum_k|d_k|$, $B=\lfloor r^{3/2}/2\rfloor$,
+\[
+ w_k=L+|a_k|B+(D-1)|d_k|,\qquad Z=\sum_kw_k=HL+AB+(D-1)A_d.
+\]
+Assume the hypotheses of Lemma~\ref{lem:frame}. Then there is a set of at most $H+r$ points of $X$,
+computable independently of $M$, such that every integer $M$ with
+\begin{equation}\label{eq:threshold}
+ N\mid M,\qquad M\ge2rZ+L-N
+\end{equation}
+is the total of nonnegative integer weights on this set that integrate $W$ exactly after division
+by $M$, that is, $\sum_xc_xf(x)=M\,\E_Uf$ for $f\in W$.
+\end{theorem}
+
+\begin{proof}
+Apply Lemma~\ref{lem:reserve} with the reserve list $G$ and $\rho_k=w_k/Z$, and compress, obtaining a
+nonnegative rational $q$ on an index list $\mathcal I$ consisting of the $H$ reserve indices and at most
+$r$ further indices, with $q_{g_k}=w_k/(2rZ)$. Points of $G$ that also occur among the other indices
+are kept as separate indices until the end.
+
+Given $M$, write $M\bmod L=jN$; this is possible because $N$ divides both $M$ and $L$, and
+$0\le j\le D-1$. Put $P=M-jN$, so $L\mid P$ and $P\ge2rZ$ by~\eqref{eq:threshold}. Apply
+Lemma~\ref{lem:round} to $v_i=Pq_i/L$ ($i\in\mathcal I$) and obtain integers $b_i$. For each reserve
+index $g_k$ put
+\begin{equation}\label{eq:repair}
+ \kappa_k=\frac PL-\sum_{i\in\mathcal I}b_iK(g_k,h_i),\qquad c_{g_k}=Lb_{g_k}+a_k\kappa_k+jd_k,
+\end{equation}
+where $h_i$ is the point at index $i$, and put $c_i=Lb_i$ at the other indices. The $\kappa_k$ are
+integers.
+
+\emph{Size of the correction.} Since $q$ integrates $W$ exactly and $K(g_k,\cdot)\in W$, we have
+$\sum_iq_iK(g_k,h_i)=\E_UK(g_k,\cdot)=1$, so $\sum_iv_iK(g_k,h_i)=P/L$ and
+$\kappa_k=\sum_i(v_i-b_i)K(g_k,h_i)$. By~\eqref{eq:round} and integrality, $|\kappa_k|\le B$.
+
+\emph{Nonnegativity.} At a nonreserve index $v_i\ge0$, so $b_i\ge0$. At a reserve index,
+$Lb_{g_k}\ge L(v_{g_k}-1)=Pq_{g_k}-L$, hence
+\[
+ c_{g_k}\ge Pq_{g_k}-L-|a_k|B-(D-1)|d_k|=\Bigl(\frac P{2rZ}-1\Bigr)w_k\ge0.
+\]
+
+\emph{Exactness.} Let $f\in W$. Then $K(\cdot,h)f\in W^2$ and, by~\eqref{eq:kernel},
+$\E_U[K(\cdot,h)f]=f(h)$. By~\eqref{eq:signed-data},
+\[
+ \sum_ka_k\kappa_kf(g_k)=\frac PL\cdot L\,\E_Uf-\sum_ib_i\sum_ka_kK(g_k,h_i)f(g_k)
+ =P\,\E_Uf-L\sum_ib_if(h_i),
+\]
+and $\sum_kjd_kf(g_k)=jN\,\E_Uf$. Adding $\sum_iLb_if(h_i)$ gives $\sum_ic_if(h_i)=(P+jN)\E_Uf=M\,\E_Uf$.
+Finally, merge indices that carry the same point.
+\end{proof}
+
+\section{Permutations}\label{sec:perm}
+
+Now let $X=S_n$ with $U$ uniform. For $0\le j\le n$ let $W_j$ be the span of the indicators
+$f_{a,b}(\pi)=\one[\pi(a)=b]$, $a,b\in\Omega_j$. Summing over extensions of a partial map shows
+$W_i\subseteq W_j$ for $i\le j$, and the product of two indicators is either zero or the indicator of
+the union of the two partial maps, so
+\begin{equation}\label{eq:products}
+ W_iW_j\subseteq W_{\min(i+j,n)}.
+\end{equation}
+Fix $t$, and take $W=W_t$ with feature vector $\phi(\pi)=(f_{a,b}(\pi))_{a,b\in\Omega_t}\in\Q^{\fall nt^2}$.
+
+\begin{lemma}\label{lem:perm-kernel}
+The reproducing kernel of $W_t$ is
+\[
+ K(g,h)=\sum_{\lambda\vdash n,\ \lambda_1\ge n-t}d_\lambda\chi_\lambda(g^{-1}h),
+\]
+where $\chi_\lambda$ is the irreducible character of $S_n$ indexed by $\lambda$ and
+$d_\lambda=\chi_\lambda(1)$. It is integer-valued, $K(g,g)=r=\dim W_t\le\fall nt^2$ for all $g$, and
+the entries of $u$ and $C$ are $0$ or $1/\fall nj$ with $j\le\min(2t,n)$.
+\end{lemma}
+
+\begin{proof}
+The functions $f_{a,b}$ are the matrix coefficients of the permutation representation of $S_n$ on
+$\Omega_t$, so $W_t$ is the sum of the matrix-coefficient spaces of the irreducible constituents of
+that representation. This representation is the Young permutation module of shape $(n-t,1^t)$
+(read as $(1^n)$ when $t\ge n-1$), whose constituents, by Young's rule, are the
+$S^\lambda$ with $\lambda$ dominating $(n-t,1^t)$, that is, with $\lambda_1\ge n-t$. By Schur
+orthogonality the orthogonal projection onto the matrix-coefficient space of $S^\lambda$ in $L^2(U)$
+has kernel $d_\lambda\chi_\lambda(g^{-1}h)$, which gives the formula, and $K(g,g)=\sum d_\lambda^2=r$.
+Characters of $S_n$ are integers, so $K$ is integer-valued. An entry of $u$ is
+$\Pr[\pi(a)=b]=1/\fall nt$, and an entry of $C$ is $\Pr[\pi(a)=b,\ \pi(a')=b']$, which is $0$ if
+the two partial maps are inconsistent and $1/\fall nj$ if their union has $j$ edges.
+\end{proof}
+
+The kernel is computed as $\phi(g)^{\mathsf T}C^+\phi(h)$ by rational linear algebra; no character
+values are needed. To generate a uniform permutation by decisions, choose $\pi(1),\pi(2),\dots$ in
+turn, each uniformly among the unused values. Given the first $k$ values, the conditional
+probability that $\pi$ extends a partial map is $0$ if the partial map is inconsistent with the
+values chosen (an edge from a decided point to a different value, or an edge from an undecided
+point to a value already used), and otherwise $1/\fall{n-k}v$, where $v$ is the number of its edges
+with source outside $\{1,\dots,k\}$. Applied to the unions of at most two $t$-edge partial maps, this computes
+the conditional first and second moments of $\phi$. So Lemma~\ref{lem:frame} applies, with
+$m=512r^2$ points, $n$ decisions per point and at most $n$ branches per decision.
+
+Let $s=\min(2t,n)$, $N_j=\fall nj$, and take $G=B_s$ (listed once), $a=\theta^{(s)}$, $d=\theta^{(t)}$
+restricted to $B_s$ (note $B_t\subseteq B_s$), $L=N_s$, $N=N_t$. By Theorem~\ref{thm:signed},
+$\sum_ga_gf(g)=L\,\E_Uf$ for $f\in W_s$, which contains $W_t^2$ by~\eqref{eq:products}, and
+$\sum_gd_gf(g)=N\,\E_Uf$ for $f\in W_t$. Also $N\mid L$. Define
+\begin{equation}\label{eq:perm-threshold}
+ H=|B_s|,\quad A_s=\sum_\pi|\theta^{(s)}_\pi|,\quad A_t=\sum_\pi|\theta^{(t)}_\pi|,\quad
+ D=\frac{N_s}{N_t},\quad B=\Bigl\lfloor\frac{r^{3/2}}2\Bigr\rfloor,
+\end{equation}
+\[
+ Z=HN_s+A_sB+(D-1)A_t,\qquad F_{n,t}=2rZ+N_s-N_t.
+\]
+
+\begin{proposition}\label{prop:threshold}
+The set produced by Theorem~\ref{thm:repair} has at most $H+r$ elements, and supports exact
+$t$-wise independent families of every cardinality $M\ge F_{n,t}$ with $N_t\mid M$, and of
+cardinality $M_0=N_t\lceil F_{n,t}/N_t\rceil<2rZ+N_s$.
+\end{proposition}
+
+\begin{proof}
+Theorem~\ref{thm:repair} applies with the data above. A family with multiplicities $c_\pi$
+satisfies~\eqref{eq:main} exactly when $\sum_\pi c_\pi f(\pi)=M\,\E_Uf$ for all $f\in W_t$, since
+$W_t$ contains the constants and the indicators $f_{a,b}$. The bound on $M_0$ follows from
+$\lceil y\rceil<y+1$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+For $t=1$, the $n$ cyclic shifts of $[n]$, each taken $M/n$ times, form a $1$-wise independent family
+for every multiple $M$ of $n$; this also covers $n=1$. Let $t\ge2$ and $x=n^t\ge4$. Since $s\le2t$,
+Theorem~\ref{thm:signed} and Lemma~\ref{lem:perm-kernel} give
+\[
+ H\le x^4,\quad A_s\le x^4,\quad N_s\le x^2,\quad A_t\le x^2,\quad D=\fall{n-t}{s-t}\le x,\quad
+ r\le x^2,\quad B\le\frac{x^3}2.
+\]
+Hence $Z\le x^6+\tfrac12x^7+x^3$ and
+\[
+ 2rZ+N_s\le x^9+2x^8+2x^5+x^2<2x^9,
+\]
+where the last inequality holds because $2/x+2/x^4+1/x^7<1$ for $x\ge4$. By
+Proposition~\ref{prop:threshold}, every $M\ge2n^{9t}>F_{n,t}$ with $N_t\mid M$ is realized, $M_0<2n^{9t}$,
+and the support has at most $H+r\le n^{4t}+n^{2t}$ elements.
+
+It remains to bound the running time. The signed vectors are listed in $n^{O(t)}$ bit operations by
+Theorem~\ref{thm:signed}, also when $s=n\le2t$, since then $|S_n|=n!\le n^{2t}$. The feature dimension
+is $N_t^2\le n^{2t}$, the frame has $m=512r^2\le512n^{4t}$ points, and each conditional expectation in
+Lemma~\ref{lem:frame} is a sum of $O(m)$ traces and bilinear forms of matrices of dimension at most
+$n^{2t}$ with rational entries of polynomial bit length. The linear systems in
+Lemmas~\ref{lem:reserve} and~\ref{lem:round} have dimension $n^{O(t)}$ and rational entries of
+polynomial bit length, so their solutions have polynomial bit length (by Cramer's rule or
+fraction-free elimination). In each compression step a dependence among $r+1$ columns can be chosen
+integral with entries of $O(r(b+\log r))$ bits, where $b$ bounds the bit length of the cleared
+feature entries; an update $y_j\mapsto y_j+(\delta_j/\delta_i)(c-y_i)$ with $c\in\{0,1\}$ multiplies
+the common denominator by $|\delta_i|$, so after at most $n^{O(t)}$ steps all numbers still have
+$n^{O(t)}$ bits. The final rounding evaluates rational quadratic forms in at most $r$ variables.
+Thus preprocessing takes $n^{O(t)}$ bit operations, and for a given $M$, whose only effect is through
+$P$ and $j$, the computation takes $n^{O(t)}\operatorname{poly}(\log M)$ bit operations. For $M=M_0$
+this is $n^{O(t)}$, and writing out the $M_0<2n^{9t}$ members takes $O(M_0\,n\log n)$ further
+operations.
+\end{proof}
+
+\section{Remarks and open problems}\label{sec:remarks}
+
+\begin{remark}[Formalization]\label{rem:formal}
+The Lean development has two parts. \lean{CanonicalSigned} formalizes Theorem~\ref{thm:signed}
+(Remark~\ref{rem:lean}). \lean{TWisePerm} formalizes the rest of the existence proof: the setting
+of Section~\ref{sec:frame} in whitened form, with an orthonormal basis of $W$ in place of
+pseudo-inverses (\lean{TWisePerm\.KData}); Lemmas~\ref{lem:frame}, \ref{lem:reserve}
+and~\ref{lem:round} as existence statements (\lean{KData\.exists\_frame},
+\lean{KData\.exists\_reserve\_law}, \lean{KData\.exists\_rounding}); the box reduction step
+(\lean{exists\_box\_reduction}); Theorem~\ref{thm:repair} (\lean{KData\.integer\_repair}); the
+integrality of the kernel of $W_t$ (\lean{permK\_int}); and the conclusion \lean{TWisePerm\.main}.
+That theorem states that for $1\le t\le n$ there is a set $S$ of at most $n^{4t}+n^{2t}$
+permutations of $[n]$ such that every $M\ge2n^{9t}$ with $\fall nt\mid M$ is the size of a
+$t$-wise independent multiset supported on $S$, and so is some $M_0$ with $0<M_0<2n^{9t}$. Here a
+multiset $F$ is $t$-wise independent when $|\{\pi\in F:\pi(a)=b\}|\cdot\fall nt=|F|$ for all
+$a,b\in\Omega_t$, which is~\eqref{eq:main}. All these declarations use only the axioms
+\lean{propext}, \lean{Classical\.choice} and \lean{Quot\.sound}. The Lean proofs are classical
+existence proofs: the deterministic algorithm, the bit-length bounds and the running times in
+Theorem~\ref{thm:main} are not formalized. The code is available at
+\url{https://github.com/trap879/twise-permutation-families}.
+\end{remark}
+
+\begin{remark}[Constants]
+The proof gives the threshold $F_{n,t}$ of~\eqref{eq:perm-threshold}, which can be computed exactly
+from the closed form $\sum_\pi|\theta^{(s)}_\pi|=\fall ns\binom{n-2}s$ for $s\le n-2$~\cite{P}. The
+exponent $9t$ is far from the lower bound $\fall nt\le n^t$ and from the size $n^{O(t)}$ of the
+families of~\cite{KLP}, whose exponent is $ct$ for an unspecified universal constant $c$. The three contributions to it are the size
+of $B_{2t}$, the dimension $r$, and the rounding error $r^{3/2}$.
+\end{remark}
+
+\begin{remark}[Other settings]
+Sections~\ref{sec:frame} and~\ref{sec:repair} use only an integral reproducing kernel with constant
+diagonal, computable conditional moments, and an integral signed design for $W^2$ with controlled
+support and norm. For a rational representation of a finite group, the reproducing kernel of its
+matrix-coefficient space is integer-valued, because it is a sum of $d_\lambda\chi_\lambda$ over a
+Galois-stable set of irreducible characters~\cite{P}. The longer manuscript~\cite{P} uses the same
+method, with an integer certificate from a unimodular inclusion matrix~\cite{GKMM}, to construct
+repeated-block $t$-designs on every Johnson slice at every sufficiently large admissible size on a
+support of $(Cn/t)^{O(t)}$ blocks.
+\end{remark}
+
+\begin{remark}[Computations]
+The longer manuscript~\cite{P} is accompanied by exact-arithmetic programs that check the identities
+of Theorem~\ref{thm:signed} on all partial-map types in a range of parameters, and run the reserve,
+compression, rounding and repair steps on small instances. These checks supplement the proofs and are
+not used in them.
+\end{remark}
+
+The following problems remain open.
+\begin{enumerate}[label=(\arabic*)]
+\item \emph{Sets.} Construct, deterministically in time $n^{O(t)}$, a $t$-wise independent
+  \emph{set} of $n^{O(t)}$ permutations for every $t\ge4$, as~\cite{KLP} shows exist. Removing
+  repetitions from our families destroys exactness in general, and the repair step controls only
+  the lower bound $c_\pi\ge0$.
+\item \emph{Strong explicitness.} Construct exact $t$-wise independent families of size $n^{O(t)}$
+  in which a member is indexed by $O(t\log n)$ bits and can be evaluated at a point in time
+  $\operatorname{poly}(t,\log n)$. Our use of conditional expectations over a frame of $n^{O(t)}$
+  points is the obstacle; the signed design of Section~\ref{sec:signed} is explicit and central,
+  so the question is whether the positive part can be replaced by an algebraic almost-independent
+  family~\cite{KNR,Kas} with computable moments.
+\item \emph{The exponent.} Reduce $9t$ in the size, ideally to $(1+o(1))t$ or to $O(t)$ with a small
+  constant.
+\end{enumerate}
+
+\begin{thebibliography}{99}
+
+\bibitem{AL}
+N.~Alon and S.~Lovett, \emph{Almost $k$-wise vs.\ $k$-wise independent permutations, and uniformity
+for general group actions}, Theory Comput. \textbf{9} (2013), 559--577.
+
+\bibitem{DM}
+J.~D.~Dixon and B.~Mortimer, \emph{Permutation Groups}, Graduate Texts in Mathematics
+\textbf{163}, Springer, New York, 1996.
+
+\bibitem{Feray}
+V.~F\'eray, \emph{On complete functions in Jucys--Murphy elements}, Ann. Comb. \textbf{16} (2012),
+677--707.
+
+\bibitem{FPY}
+H.~Finucane, R.~Peled and Y.~Yaari, \emph{A recursive construction of $t$-wise uniform
+permutations}, Random Structures Algorithms \textbf{46} (2015), 531--540.
+
+\bibitem{GKMM}
+E.~Ghorbani, G.~B.~Khosrovshahi, Ch.~Maysoori and M.~Mohammad-Noori, \emph{Inclusion matrices and
+chains}, J. Combin. Theory Ser. A \textbf{115} (2008), 878--887.
+
+\bibitem{GJ}
+J.~E.~Graver and W.~B.~Jurkat, \emph{The module structure of integral designs}, J. Combin. Theory
+Ser. A \textbf{15} (1973), 75--90.
+
+\bibitem{HS}
+N.~Harvey and A.~Sahami, \emph{Explicit and near-optimal construction of $t$-rankwise independent
+permutations}, in: Approximation, Randomization, and Combinatorial Optimization (APPROX/RANDOM 2024),
+LIPIcs \textbf{317}, Schloss Dagstuhl, 2024, 67:1--67:12.
+\url{https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2024.67}
+
+\bibitem{KNR}
+E.~Kaplan, M.~Naor and O.~Reingold, \emph{Derandomized constructions of $k$-wise (almost)
+independent permutations}, Algorithmica \textbf{55} (2009), 113--133.
+
+\bibitem{Kas}
+M.~Kassabov, \emph{Symmetric groups and expander graphs}, Invent. Math. \textbf{170} (2007),
+327--354.
+
+\bibitem{KLP}
+G.~Kuperberg, S.~Lovett and R.~Peled, \emph{Probabilistic existence of regular combinatorial
+structures}, Geom. Funct. Anal. \textbf{27} (2017), 919--972.
+
+\bibitem{P}
+D.~Pocesta, \emph{Canonical local signed permutation designs and deterministic exact multisets at
+every sufficiently large admissible size}, manuscript, 2026.
+
+\bibitem{W}
+R.~M.~Wilson, \emph{The necessary conditions for $t$-designs are sufficient for something},
+Utilitas Math. \textbf{4} (1973), 207--215.
+
+\end{thebibliography}
+
+\end{document}

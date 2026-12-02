@@ -4,6 +4,8 @@ Lean 4 / Mathlib (Lean v4.36.0) formalization for the paper *Exact t-wise indepe
 families of size n^{O(t)} in deterministic time n^{O(t)}* (Dilan Pocesta), and for Section 2 of the
 longer manuscript *Canonical local signed permutation designs and deterministic exact multisets*.
 
+The paper is in [`paper/`](paper/) ([PDF](paper/twise_permutation_families.pdf)).
+
 - `CanonicalSigned`: the canonical integral signed design and its properties.
 - `TWisePerm`: the existence part of Theorem 1.1 of the paper: one set of at most
   `n^{4t} + n^{2t}` permutations that supports an exact `t`-wise independent multiset of every size
